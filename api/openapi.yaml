@@ -1,0 +1,426 @@
+openapi: 3.0.3
+info:
+  title: EconoSim API
+  description: Deterministic Game Economy Simulator with AI-Assisted Balancing
+  version: 1.0.0
+paths:
+  /healthz:
+    get:
+      summary: Health check
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+  /metrics:
+    get:
+      summary: Prometheus metrics
+      responses:
+        '200':
+          description: Prometheus metrics
+          content:
+            text/plain:
+              schema:
+                type: string
+  /scenarios:
+    post:
+      summary: Create a new scenario
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateScenarioRequest'
+          application/x-yaml:
+            schema:
+              type: string
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Scenario'
+        '400':
+          description: Bad request
+    get:
+      summary: List all scenarios
+      responses:
+        '200':
+          description: List of scenarios
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Scenario'
+  /scenarios/{id}:
+    get:
+      summary: Get scenario by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Scenario details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Scenario'
+        '404':
+          description: Not found
+  /scenarios/{id}/run:
+    post:
+      summary: Trigger a simulation run for a scenario
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RunSimulationRequest'
+      responses:
+        '202':
+          description: Run accepted and queued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunResponse'
+        '400':
+          description: Bad request
+  /runs/{id}:
+    get:
+      summary: Get simulation run status and results
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Run details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Run'
+        '404':
+          description: Not found
+  /scenarios/{id}/health:
+    get:
+      summary: Get economy health metrics time series
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: run_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Economy health time series
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthMetricsResponse'
+  /scenarios/compare:
+    get:
+      summary: Compare baseline vs proposal simulation runs
+      parameters:
+        - name: baseline
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: proposal
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Comparison metrics and deltas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompareResponse'
+  /scenarios/{id}/detect:
+    post:
+      summary: Detect exploits and economic anomalies
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: run_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Anomaly and exploit detection findings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetectionResponse'
+  /scenarios/{id}/advise:
+    post:
+      summary: Get tuning advice from LLM and re-simulate to verify
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: run_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Advice proposal, child simulation comparison, and verdict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdviceResponse'
+
+components:
+  schemas:
+    CreateScenarioRequest:
+      type: object
+      required:
+        - name
+        - config
+      properties:
+        name:
+          type: string
+          example: Standard Economy Baseline
+        config:
+          type: object
+          description: Economy YAML or JSON structure
+    Scenario:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        config_hash:
+          type: string
+        parent_scenario_id:
+          type: string
+          format: uuid
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+    RunSimulationRequest:
+      type: object
+      required:
+        - seed
+        - days
+        - players
+      properties:
+        seed:
+          type: integer
+          format: int64
+          example: 42
+        days:
+          type: integer
+          example: 30
+        players:
+          type: integer
+          example: 500
+    RunResponse:
+      type: object
+      properties:
+        run_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [queued, running, succeeded, failed]
+    Run:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        scenario_id:
+          type: string
+          format: uuid
+        seed:
+          type: integer
+          format: int64
+        days:
+          type: integer
+        players:
+          type: integer
+        status:
+          type: string
+          enum: [queued, running, succeeded, failed]
+        ledger_hash:
+          type: string
+        error:
+          type: string
+          nullable: true
+        started_at:
+          type: string
+          format: date-time
+          nullable: true
+        finished_at:
+          type: string
+          format: date-time
+          nullable: true
+    HealthMetricsResponse:
+      type: object
+      properties:
+        scenario_id:
+          type: string
+          format: uuid
+        run_id:
+          type: string
+          format: uuid
+        series:
+          type: array
+          items:
+            $ref: '#/components/schemas/DayMetric'
+    DayMetric:
+      type: object
+      properties:
+        day:
+          type: integer
+        minted:
+          type: integer
+          format: int64
+        destroyed:
+          type: integer
+          format: int64
+        net_flow:
+          type: integer
+          format: int64
+        money_supply:
+          type: integer
+          format: int64
+        source_sink_ratio:
+          type: number
+          format: double
+        velocity:
+          type: number
+          format: double
+        gini:
+          type: number
+          format: double
+    CompareResponse:
+      type: object
+      properties:
+        baseline_run_id:
+          type: string
+          format: uuid
+        proposal_run_id:
+          type: string
+          format: uuid
+        summary_deltas:
+          type: object
+          properties:
+            supply_growth_pct_delta:
+              type: number
+            mean_ratio_delta:
+              type: number
+            final_gini_delta:
+              type: number
+        verdict:
+          type: string
+          enum: [improved, no_change, worse]
+    DetectionResponse:
+      type: object
+      properties:
+        static_findings:
+          type: array
+          items:
+            type: object
+            properties:
+              exploit_type:
+                type: string
+              detail:
+                type: string
+              severity:
+                type: string
+        dynamic_findings:
+          type: array
+          items:
+            type: object
+            properties:
+              day:
+                type: integer
+              target:
+                type: string
+              score:
+                type: number
+              description:
+                type: string
+    AdviceResponse:
+      type: object
+      properties:
+        proposal:
+          type: object
+          properties:
+            changes:
+              type: array
+              items:
+                type: object
+                properties:
+                  param:
+                    type: string
+                  new_value:
+                    type: number
+                  rationale:
+                    type: string
+            expected_effect:
+              type: string
+            confidence:
+              type: number
+        child_scenario_id:
+          type: string
+          format: uuid
+        child_run_id:
+          type: string
+          format: uuid
+        comparison:
+          $ref: '#/components/schemas/CompareResponse'
+        verdict:
+          type: string
+          enum: [improved, no_change, worse]

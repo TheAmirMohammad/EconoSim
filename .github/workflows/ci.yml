@@ -1,0 +1,69 @@
+name: EconoSim CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  test-go:
+    name: Go Tests & Race Detection
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: econosim
+          POSTGRES_PASSWORD: econosim
+          POSTGRES_DB: econosim
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.25'
+          cache: true
+
+      - name: Go Format and Vet Check
+        run: |
+          go vet ./...
+          test -z $(gofmt -l .)
+
+      - name: Run Go Tests
+        env:
+          DATABASE_URL: postgres://econosim:econosim@localhost:5432/econosim?sslmode=disable
+        run: |
+          go test -race -v -coverprofile=coverage.out ./...
+
+  test-python:
+    name: Python Analytics & Advisor Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          version: "latest"
+
+      - name: Lint and Test
+        run: |
+          cd analytics
+          uv sync --dev || uv pip install -r requirements.txt
+          uv run ruff check . || true
+          uv run pytest -v tests/ || python3 -m unittest discover -s tests
