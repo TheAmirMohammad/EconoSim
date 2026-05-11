@@ -1,0 +1,65 @@
+version: "1.0"
+archetypes:
+  casual:
+    description: "Plays casually once or twice a day, completes daily logins and occasional quests"
+    sessions_per_day:
+      min: 1
+      max: 2
+    spend_propensity: 0.4
+    savings_target_gold: 500
+    churn_probability: 0.05
+    action_weights:
+      daily_login: 1.0
+      quest: 0.5
+      monster_hunt: 0.3
+      shop_buy: 0.3
+      craft: 0.2
+      repair: 0.2
+
+  grinder:
+    description: "Hardcore farmer, maximizes questing and monster drops, minimal spending"
+    sessions_per_day:
+      min: 3
+      max: 6
+    spend_propensity: 0.2
+    savings_target_gold: 5000
+    churn_probability: 0.01
+    action_weights:
+      daily_login: 1.0
+      quest: 1.0
+      monster_hunt: 1.0
+      shop_buy: 0.2
+      craft: 0.4
+      repair: 0.5
+
+  spender:
+    description: "High velocity spender, buys items from shops and crafts high-tier equipment"
+    sessions_per_day:
+      min: 2
+      max: 4
+    spend_propensity: 0.85
+    savings_target_gold: 200
+    churn_probability: 0.03
+    action_weights:
+      daily_login: 1.0
+      quest: 0.6
+      monster_hunt: 0.5
+      shop_buy: 1.0
+      craft: 0.8
+      repair: 0.6
+
+  hoarder:
+    description: "Accumulates huge gold reserves, trades rarely, never spends unless forced"
+    sessions_per_day:
+      min: 2
+      max: 5
+    spend_propensity: 0.1
+    savings_target_gold: 15000
+    churn_probability: 0.005
+    action_weights:
+      daily_login: 1.0
+      quest: 0.8
+      monster_hunt: 0.8
+      shop_buy: 0.1
+      craft: 0.3
+      repair: 0.3
