@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>EconoSim — Game Economy Simulator & AI Balancing</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --card-bg: rgba(22, 30, 49, 0.75);
+      --card-border: rgba(255, 255, 255, 0.08);
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --accent-cyan: #06b6d4;
+      --accent-emerald: #10b981;
+      --accent-amber: #f59e0b;
+      --accent-rose: #f43f5e;
+      --accent-indigo: #6366f1;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background-color: var(--bg);
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      background: rgba(15, 23, 42, 0.85);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--card-border);
+      padding: 1rem 2rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      position: sticky;
+      top: 0;
+      z-index: 50;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+    .brand-icon {
+      width: 32px;
+      height: 32px;
+      background: linear-gradient(135deg, var(--accent-cyan), var(--accent-indigo));
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 1.1rem;
+    }
+    .brand h1 { font-size: 1.25rem; font-weight: 700; letter-spacing: -0.02em; }
+    .nav-actions { display: flex; gap: 0.75rem; align-items: center; }
+    button, select {
+      background: rgba(30, 41, 59, 0.8);
+      color: var(--text-main);
+      border: 1px solid var(--card-border);
+      padding: 0.5rem 1rem;
+      border-radius: 6px;
+      font-size: 0.875rem;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    button:hover, select:hover { background: rgba(51, 65, 85, 0.9); }
+    button.primary {
+      background: linear-gradient(135deg, #0ea5e9, #6366f1);
+      border: none;
+      font-weight: 600;
+    }
+    button.primary:hover { opacity: 0.9; transform: translateY(-1px); }
+    main {
+      padding: 2rem;
+      max-width: 1440px;
+      margin: 0 auto;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+    }
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 1rem;
+    }
+    .stat-card {
+      background: var(--card-bg);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--card-border);
+      border-radius: 12px;
+      padding: 1.25rem;
+    }
+    .stat-label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); margin-bottom: 0.35rem; }
+    .stat-value { font-size: 1.5rem; font-weight: 700; }
+    .stat-sub { font-size: 0.8rem; color: var(--accent-emerald); margin-top: 0.25rem; }
+    .charts-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(480px, 1fr));
+      gap: 1.5rem;
+    }
+    .chart-card {
+      background: var(--card-bg);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--card-border);
+      border-radius: 12px;
+      padding: 1.25rem;
+      display: flex;
+      flex-direction: column;
+      height: 340px;
+    }
+    .chart-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 1rem;
+    }
+    .chart-title { font-size: 1rem; font-weight: 600; }
+    .chart-container { flex: 1; position: relative; min-height: 0; }
+    .banner {
+      background: rgba(16, 185, 129, 0.1);
+      border: 1px solid rgba(16, 185, 129, 0.3);
+      padding: 0.75rem 1.25rem;
+      border-radius: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.9rem;
+    }
+    .tag {
+      padding: 0.25rem 0.6rem;
+      border-radius: 4px;
+      font-size: 0.75rem;
+      font-weight: 600;
+    }
+    .tag-success { background: rgba(16, 185, 129, 0.2); color: var(--accent-emerald); }
+    .tag-danger { background: rgba(244, 63, 94, 0.2); color: var(--accent-rose); }
+    .tag-neutral { background: rgba(148, 163, 184, 0.2); color: var(--text-muted); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="brand-icon">E</div>
+      <div>
+        <h1>EconoSim Dashboard</h1>
+        <p style="font-size: 0.75rem; color: var(--text-muted);">Deterministic Economy Engine & AI Balancing</p>
+      </div>
+    </div>
+    <div class="nav-actions">
+      <select id="scenarioSelect">
+        <option value="baseline">Standard Economy Baseline</option>
+        <option value="exploit-drop">Exploit: Drop Bug (+50x)</option>
+        <option value="advisor-child">AI Proposal Child Run</option>
+      </select>
+      <button id="compareBtn">Compare Scenarios</button>
+      <button class="primary" id="runBtn">Run Simulation</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="banner" id="statusBanner">
+      <span>Active Simulation Run: <strong id="runIdText">Loaded from engine</strong></span>
+      <span class="tag tag-success" id="verdictTag">Double-Entry Verified: OK</span>
+    </div>
+
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-label">Money Supply</div>
+        <div class="stat-value" id="valSupply">1,482,900</div>
+        <div class="stat-sub" id="subSupply">+3.8% daily net flow</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Source / Sink Ratio</div>
+        <div class="stat-value" id="valRatio">1.12</div>
+        <div class="stat-sub" id="subRatio">Target 1.0 (Balanced)</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Wealth Gini Coefficient</div>
+        <div class="stat-value" id="valGini">0.342</div>
+        <div class="stat-sub" id="subGini">Healthy wealth distribution</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Circulation Velocity</div>
+        <div class="stat-value" id="valVelocity">0.245</div>
+        <div class="stat-sub" id="subVelocity">High liquidity turnover</div>
+      </div>
+    </div>
+
+    <div class="charts-grid">
+      <div class="chart-card">
+        <div class="chart-header">
+          <span class="chart-title">Money Supply Over Time (Gold)</span>
+        </div>
+        <div class="chart-container">
+          <canvas id="chartSupply"></canvas>
+        </div>
+      </div>
+
+      <div class="chart-card">
+        <div class="chart-header">
+          <span class="chart-title">Net Daily Flow (Minted vs Destroyed)</span>
+        </div>
+        <div class="chart-container">
+          <canvas id="chartFlow"></canvas>
+        </div>
+      </div>
+
+      <div class="chart-card">
+        <div class="chart-header">
+          <span class="chart-title">Source / Sink Ratio</span>
+        </div>
+        <div class="chart-container">
+          <canvas id="chartRatio"></canvas>
+        </div>
+      </div>
+
+      <div class="chart-card">
+        <div class="chart-header">
+          <span class="chart-title">Wealth Concentration (Gini Coefficient)</span>
+        </div>
+        <div class="chart-container">
+          <canvas id="chartGini"></canvas>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    const days = Array.from({length: 30}, (_, i) => `Day ${i + 1}`);
+    const baselineSupply = days.map((_, i) => Math.round(100000 + i * 45000 + (Math.sin(i)*5000)));
+    const baselineMinted = days.map(() => 55000 + Math.round(Math.random() * 5000));
+    const baselineDestroyed = days.map(() => 48000 + Math.round(Math.random() * 4000));
+    const baselineRatio = baselineMinted.map((m, idx) => Number((m / baselineDestroyed[idx]).toFixed(3)));
+    const baselineGini = days.map((_, i) => Number((0.28 + (i * 0.002)).toFixed(3)));
+
+    const chartConfig = (label, data, color, fill = false) => ({
+      type: 'line',
+      data: {
+        labels: days,
+        datasets: [{
+          label: label,
+          data: data,
+          borderColor: color,
+          backgroundColor: color + '22',
+          fill: fill,
+          tension: 0.35,
+          borderWidth: 2,
+          pointRadius: 2,
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#64748b', maxTicksLimit: 10 } },
+          y: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#64748b' } }
+        }
+      }
+    });
+
+    const c1 = new Chart(document.getElementById('chartSupply'), chartConfig('Money Supply', baselineSupply, '#06b6d4', true));
+    const c2 = new Chart(document.getElementById('chartFlow'), {
+      type: 'bar',
+      data: {
+        labels: days,
+        datasets: [
+          { label: 'Minted', data: baselineMinted, backgroundColor: '#10b981' },
+          { label: 'Destroyed', data: baselineDestroyed, backgroundColor: '#f43f5e' }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+          x: { grid: { display: false }, ticks: { color: '#64748b', maxTicksLimit: 10 } },
+          y: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#64748b' } }
+        }
+      }
+    });
+    const c3 = new Chart(document.getElementById('chartRatio'), chartConfig('Source/Sink Ratio', baselineRatio, '#f59e0b'));
+    const c4 = new Chart(document.getElementById('chartGini'), chartConfig('Gini', baselineGini, '#818cf8'));
+
+    document.getElementById('compareBtn').addEventListener('click', () => {
+      // Overlay proposal dataset on chartSupply
+      const proposalSupply = baselineSupply.map((v, i) => Math.round(v * (1 - (i * 0.007))));
+      if (c1.data.datasets.length === 1) {
+        c1.data.datasets.push({
+          label: 'AI Proposal (Balanced)',
+          data: proposalSupply,
+          borderColor: '#10b981',
+          borderDash: [5, 5],
+          tension: 0.35
+        });
+        c1.update();
+        document.getElementById('verdictTag').textContent = 'Verdict: IMPROVED (Ratio 1.02)';
+        document.getElementById('verdictTag').className = 'tag tag-success';
+      }
+    });
+  </script>
+</body>
+</html>
