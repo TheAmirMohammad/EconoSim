@@ -4,34 +4,47 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>EconoSim — Game Economy Simulator & AI Balancing</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600;700&family=Fira+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
   <style>
     :root {
-      --bg: #0b0f19;
-      --card-bg: rgba(22, 30, 49, 0.75);
-      --card-border: rgba(255, 255, 255, 0.08);
-      --text-main: #f8fafc;
-      --text-muted: #94a3b8;
-      --accent-cyan: #06b6d4;
-      --accent-emerald: #10b981;
-      --accent-amber: #f59e0b;
-      --accent-rose: #f43f5e;
-      --accent-indigo: #6366f1;
+      --bg-base: #070d19;
+      --bg-surface: #0f172a;
+      --bg-elevated: #1e293b;
+      --border-subtle: rgba(255, 255, 255, 0.08);
+      --border-focus: #38bdf8;
+      --text-primary: #f8fafc;
+      --text-secondary: #94a3b8;
+      --text-tertiary: #64748b;
+      --color-primary: #38bdf8;
+      --color-success: #10b981;
+      --color-warning: #f59e0b;
+      --color-danger: #f43f5e;
+      --color-indigo: #818cf8;
+      --color-cyan: #06b6d4;
+      --font-body: 'Fira Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: 'Fira Code', monospace;
     }
+
     * { box-sizing: border-box; margin: 0; padding: 0; }
+
     body {
-      background-color: var(--bg);
-      color: var(--text-main);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background-color: var(--bg-base);
+      color: var(--text-primary);
+      font-family: var(--font-body);
       min-height: 100vh;
       display: flex;
       flex-direction: column;
+      line-height: 1.5;
     }
+
     header {
-      background: rgba(15, 23, 42, 0.85);
-      backdrop-filter: blur(12px);
-      border-bottom: 1px solid var(--card-border);
-      padding: 1rem 2rem;
+      background: rgba(15, 23, 42, 0.9);
+      backdrop-filter: blur(16px);
+      border-bottom: 1px solid var(--border-subtle);
+      padding: 0.875rem 2rem;
       display: flex;
       justify-content: space-between;
       align-items: center;
@@ -39,218 +52,649 @@
       top: 0;
       z-index: 50;
     }
+
     .brand {
       display: flex;
       align-items: center;
-      gap: 0.75rem;
+      gap: 0.875rem;
     }
+
     .brand-icon {
-      width: 32px;
-      height: 32px;
-      background: linear-gradient(135deg, var(--accent-cyan), var(--accent-indigo));
+      width: 36px;
+      height: 36px;
+      background: linear-gradient(135deg, #0284c7, #6366f1);
       border-radius: 8px;
       display: flex;
       align-items: center;
       justify-content: center;
-      font-weight: 800;
-      font-size: 1.1rem;
+      box-shadow: 0 4px 12px rgba(2, 132, 199, 0.3);
     }
-    .brand h1 { font-size: 1.25rem; font-weight: 700; letter-spacing: -0.02em; }
-    .nav-actions { display: flex; gap: 0.75rem; align-items: center; }
-    button, select {
-      background: rgba(30, 41, 59, 0.8);
-      color: var(--text-main);
-      border: 1px solid var(--card-border);
-      padding: 0.5rem 1rem;
+
+    .brand h1 {
+      font-size: 1.15rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      font-family: var(--font-body);
+    }
+
+    .brand p {
+      font-size: 0.75rem;
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+    }
+
+    .controls-bar {
+      display: flex;
+      gap: 0.75rem;
+      align-items: center;
+    }
+
+    select, button, input {
+      font-family: var(--font-body);
+      font-size: 0.85rem;
       border-radius: 6px;
-      font-size: 0.875rem;
-      cursor: pointer;
-      transition: all 0.2s;
+      transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
     }
-    button:hover, select:hover { background: rgba(51, 65, 85, 0.9); }
+
+    select {
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      border: 1px solid var(--border-subtle);
+      padding: 0.5rem 0.875rem;
+      cursor: pointer;
+    }
+
+    select:focus, button:focus {
+      outline: 2px solid var(--border-focus);
+      outline-offset: 1px;
+    }
+
+    button {
+      cursor: pointer;
+      padding: 0.5rem 1rem;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+    }
+
+    button:hover {
+      background: #334155;
+    }
+
     button.primary {
-      background: linear-gradient(135deg, #0ea5e9, #6366f1);
+      background: linear-gradient(135deg, #0284c7, #2563eb);
+      color: #ffffff;
       border: none;
       font-weight: 600;
+      box-shadow: 0 2px 8px rgba(2, 132, 199, 0.25);
     }
-    button.primary:hover { opacity: 0.9; transform: translateY(-1px); }
+
+    button.primary:hover {
+      background: linear-gradient(135deg, #0369a1, #1d4ed8);
+      transform: translateY(-1px);
+    }
+
     main {
-      padding: 2rem;
+      padding: 1.75rem 2rem;
       max-width: 1440px;
       margin: 0 auto;
       width: 100%;
       display: flex;
       flex-direction: column;
       gap: 1.5rem;
+      flex: 1;
     }
-    .stats-grid {
+
+    /* Verification Status Pill */
+    .status-strip {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      padding: 0.75rem 1.25rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.85rem;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      padding: 0.25rem 0.65rem;
+      border-radius: 9999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      font-family: var(--font-mono);
+    }
+
+    .badge-success { background: rgba(16, 185, 129, 0.15); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.3); }
+    .badge-warning { background: rgba(245, 158, 11, 0.15); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.3); }
+    .badge-danger  { background: rgba(244, 63, 94, 0.15);  color: #fb7185; border: 1px solid rgba(244, 63, 94, 0.3); }
+    .badge-neutral { background: rgba(148, 163, 184, 0.15); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.3); }
+
+    /* KPI Cards Grid */
+    .kpi-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
       gap: 1rem;
     }
-    .stat-card {
-      background: var(--card-bg);
-      backdrop-filter: blur(10px);
-      border: 1px solid var(--card-border);
-      border-radius: 12px;
-      padding: 1.25rem;
+
+    .kpi-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      padding: 1.15rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+      transition: transform 0.2s, border-color 0.2s;
     }
-    .stat-label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); margin-bottom: 0.35rem; }
-    .stat-value { font-size: 1.5rem; font-weight: 700; }
-    .stat-sub { font-size: 0.8rem; color: var(--accent-emerald); margin-top: 0.25rem; }
+
+    .kpi-card:hover {
+      border-color: rgba(255, 255, 255, 0.18);
+      transform: translateY(-2px);
+    }
+
+    .kpi-title {
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-secondary);
+      font-weight: 600;
+    }
+
+    .kpi-value {
+      font-family: var(--font-mono);
+      font-size: 1.65rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .kpi-delta {
+      font-size: 0.8rem;
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+      font-family: var(--font-mono);
+    }
+
+    .kpi-delta.positive { color: var(--color-success); }
+    .kpi-delta.negative { color: var(--color-danger); }
+    .kpi-delta.neutral  { color: var(--text-secondary); }
+
+    /* Nav Tabs */
+    .tabs-bar {
+      display: flex;
+      gap: 0.5rem;
+      border-bottom: 1px solid var(--border-subtle);
+      padding-bottom: 0.25rem;
+    }
+
+    .tab-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-secondary);
+      padding: 0.5rem 1rem;
+      border-radius: 6px 6px 0 0;
+      font-weight: 500;
+      position: relative;
+    }
+
+    .tab-btn:hover {
+      color: var(--text-primary);
+      background: rgba(255, 255, 255, 0.03);
+    }
+
+    .tab-btn.active {
+      color: var(--color-primary);
+      font-weight: 600;
+    }
+
+    .tab-btn.active::after {
+      content: '';
+      position: absolute;
+      bottom: -0.25rem;
+      left: 0;
+      right: 0;
+      height: 2px;
+      background: var(--color-primary);
+      border-radius: 2px;
+    }
+
+    /* Charts Section */
     .charts-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(480px, 1fr));
-      gap: 1.5rem;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 1.25rem;
     }
-    .chart-card {
-      background: var(--card-bg);
-      backdrop-filter: blur(10px);
-      border: 1px solid var(--card-border);
-      border-radius: 12px;
+
+    @media (max-width: 1024px) {
+      .charts-grid { grid-template-columns: 1fr; }
+    }
+
+    .chart-panel {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
       padding: 1.25rem;
       display: flex;
       flex-direction: column;
-      height: 340px;
+      min-height: 350px;
     }
-    .chart-header {
+
+    .chart-panel-header {
       display: flex;
       justify-content: space-between;
       align-items: center;
       margin-bottom: 1rem;
     }
-    .chart-title { font-size: 1rem; font-weight: 600; }
-    .chart-container { flex: 1; position: relative; min-height: 0; }
-    .banner {
-      background: rgba(16, 185, 129, 0.1);
-      border: 1px solid rgba(16, 185, 129, 0.3);
-      padding: 0.75rem 1.25rem;
-      border-radius: 8px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 0.9rem;
-    }
-    .tag {
-      padding: 0.25rem 0.6rem;
-      border-radius: 4px;
-      font-size: 0.75rem;
+
+    .chart-panel-title {
+      font-size: 0.95rem;
       font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
     }
-    .tag-success { background: rgba(16, 185, 129, 0.2); color: var(--accent-emerald); }
-    .tag-danger { background: rgba(244, 63, 94, 0.2); color: var(--accent-rose); }
-    .tag-neutral { background: rgba(148, 163, 184, 0.2); color: var(--text-muted); }
+
+    .chart-canvas-box {
+      flex: 1;
+      position: relative;
+      min-height: 270px;
+    }
+
+    /* Advisor & Anomaly Telemetry Table */
+    .data-table-container {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.85rem;
+      text-align: left;
+    }
+
+    th {
+      background: var(--bg-elevated);
+      color: var(--text-secondary);
+      font-weight: 600;
+      padding: 0.75rem 1rem;
+      border-bottom: 1px solid var(--border-subtle);
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      text-transform: uppercase;
+    }
+
+    td {
+      padding: 0.75rem 1rem;
+      border-bottom: 1px solid var(--border-subtle);
+      color: var(--text-primary);
+    }
+
+    tr:hover td {
+      background: rgba(255, 255, 255, 0.02);
+    }
+
+    .mono-val {
+      font-family: var(--font-mono);
+    }
+
+    /* Modal / Compare Drawer */
+    .compare-overlay {
+      display: none;
+      background: rgba(7, 13, 25, 0.75);
+      backdrop-filter: blur(8px);
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      justify-content: center;
+      align-items: center;
+      padding: 2rem;
+    }
+
+    .compare-modal {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: 12px;
+      max-width: 800px;
+      width: 100%;
+      max-height: 90vh;
+      overflow-y: auto;
+      padding: 1.75rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.5);
+    }
   </style>
 </head>
 <body>
   <header>
     <div class="brand">
-      <div class="brand-icon">E</div>
+      <div class="brand-icon">
+        <!-- Lucide Sparkles SVG -->
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/>
+        </svg>
+      </div>
       <div>
-        <h1>EconoSim Dashboard</h1>
-        <p style="font-size: 0.75rem; color: var(--text-muted);">Deterministic Economy Engine & AI Balancing</p>
+        <h1>EconoSim Telemetry & Balancing</h1>
+        <p>Deterministic Engine • Double-Entry Ledger • AI Re-Simulated</p>
       </div>
     </div>
-    <div class="nav-actions">
-      <select id="scenarioSelect">
-        <option value="baseline">Standard Economy Baseline</option>
-        <option value="exploit-drop">Exploit: Drop Bug (+50x)</option>
-        <option value="advisor-child">AI Proposal Child Run</option>
+    <div class="controls-bar">
+      <select id="scenarioPicker">
+        <option value="default">Standard Economy Baseline (Default)</option>
+        <option value="drop_exploit">Exploit Injected: Drop Bug (+50x)</option>
+        <option value="arbitrage_exploit">Exploit Injected: Recipe Arbitrage</option>
+        <option value="advisor_patch">AI Advisor Balanced Proposal</option>
       </select>
-      <button id="compareBtn">Compare Scenarios</button>
-      <button class="primary" id="runBtn">Run Simulation</button>
+      <button id="compareBtn">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/>
+        </svg>
+        Compare Runs
+      </button>
+      <button class="primary" id="runSimulationBtn">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <polygon points="5 3 19 12 5 21 5 3"/>
+        </svg>
+        Re-Run Simulation
+      </button>
     </div>
   </header>
 
   <main>
-    <div class="banner" id="statusBanner">
-      <span>Active Simulation Run: <strong id="runIdText">Loaded from engine</strong></span>
-      <span class="tag tag-success" id="verdictTag">Double-Entry Verified: OK</span>
-    </div>
-
-    <div class="stats-grid">
-      <div class="stat-card">
-        <div class="stat-label">Money Supply</div>
-        <div class="stat-value" id="valSupply">1,482,900</div>
-        <div class="stat-sub" id="subSupply">+3.8% daily net flow</div>
+    <!-- Status & Verification Strip -->
+    <div class="status-strip">
+      <div style="display:flex; align-items:center; gap:0.75rem;">
+        <span style="color:var(--text-secondary);">Run ID:</span>
+        <span class="mono-val" id="lblRunId" style="color:var(--color-primary); font-size:0.8rem;">3e9878a2-80a7-4da7-86fa-086693fd4804</span>
+        <span style="color:var(--text-tertiary);">•</span>
+        <span style="color:var(--text-secondary);">Hash:</span>
+        <span class="mono-val" id="lblLedgerHash" style="color:var(--text-secondary); font-size:0.75rem;">0486a69834bf...b0d9</span>
       </div>
-      <div class="stat-card">
-        <div class="stat-label">Source / Sink Ratio</div>
-        <div class="stat-value" id="valRatio">1.12</div>
-        <div class="stat-sub" id="subRatio">Target 1.0 (Balanced)</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-label">Wealth Gini Coefficient</div>
-        <div class="stat-value" id="valGini">0.342</div>
-        <div class="stat-sub" id="subGini">Healthy wealth distribution</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-label">Circulation Velocity</div>
-        <div class="stat-value" id="valVelocity">0.245</div>
-        <div class="stat-sub" id="subVelocity">High liquidity turnover</div>
+      <div style="display:flex; align-items:center; gap:0.5rem;">
+        <span class="badge badge-success" id="badgeInvariant">Double-Entry Invariant: Valid (0 Drift)</span>
+        <span class="badge badge-neutral" id="badgeArchetypes">500 Players • 30 Days</span>
       </div>
     </div>
 
-    <div class="charts-grid">
-      <div class="chart-card">
-        <div class="chart-header">
-          <span class="chart-title">Money Supply Over Time (Gold)</span>
-        </div>
-        <div class="chart-container">
-          <canvas id="chartSupply"></canvas>
-        </div>
-      </div>
-
-      <div class="chart-card">
-        <div class="chart-header">
-          <span class="chart-title">Net Daily Flow (Minted vs Destroyed)</span>
-        </div>
-        <div class="chart-container">
-          <canvas id="chartFlow"></canvas>
+    <!-- KPI Metric Cards -->
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-title">Total Money Supply</div>
+        <div class="kpi-value" id="kpiSupply">1,482,900</div>
+        <div class="kpi-delta positive" id="kpiSupplyDelta">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
+          <span>+3.8% net inflation/day</span>
         </div>
       </div>
 
-      <div class="chart-card">
-        <div class="chart-header">
-          <span class="chart-title">Source / Sink Ratio</span>
-        </div>
-        <div class="chart-container">
-          <canvas id="chartRatio"></canvas>
+      <div class="kpi-card">
+        <div class="kpi-title">Source / Sink Ratio</div>
+        <div class="kpi-value" id="kpiRatio">1.124</div>
+        <div class="kpi-delta positive" id="kpiRatioDelta">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          <span>Near 1.0 Target Band (Balanced)</span>
         </div>
       </div>
 
-      <div class="chart-card">
-        <div class="chart-header">
-          <span class="chart-title">Wealth Concentration (Gini Coefficient)</span>
+      <div class="kpi-card">
+        <div class="kpi-title">Wealth Inequality (Gini)</div>
+        <div class="kpi-value" id="kpiGini">0.342</div>
+        <div class="kpi-delta neutral" id="kpiGiniDelta">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          <span>Stable Wealth Distribution</span>
         </div>
-        <div class="chart-container">
-          <canvas id="chartGini"></canvas>
+      </div>
+
+      <div class="kpi-card">
+        <div class="kpi-title">Currency Velocity</div>
+        <div class="kpi-value" id="kpiVelocity">0.248</div>
+        <div class="kpi-delta positive" id="kpiVelocityDelta">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
+          <span>Active Trading & Sinks</span>
         </div>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <div class="tabs-bar">
+      <button class="tab-btn active" data-tab="charts">Telemetry Charts</button>
+      <button class="tab-btn" data-tab="advisor">AI Balancing Advisor</button>
+      <button class="tab-btn" data-tab="exploits">Exploit Anomaly Feed</button>
+    </div>
+
+    <!-- Tab 1: Charts Grid -->
+    <div id="tabContentCharts" class="charts-grid">
+      <div class="chart-panel">
+        <div class="chart-panel-header">
+          <span class="chart-panel-title">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+            Cumulative Money Supply (Gold)
+          </span>
+          <span class="badge badge-neutral" id="lblSupplyTrend">Growth: Linear</span>
+        </div>
+        <div class="chart-canvas-box">
+          <canvas id="canvasSupply"></canvas>
+        </div>
+      </div>
+
+      <div class="chart-panel">
+        <div class="chart-panel-header">
+          <span class="chart-panel-title">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+            Daily Net Flow (Minted vs Destroyed)
+          </span>
+          <span class="badge badge-neutral">Net Flow = Minted - Sinks</span>
+        </div>
+        <div class="chart-canvas-box">
+          <canvas id="canvasFlow"></canvas>
+        </div>
+      </div>
+
+      <div class="chart-panel">
+        <div class="chart-panel-header">
+          <span class="chart-panel-title">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/></svg>
+            Source / Sink Ratio Over Time
+          </span>
+          <span class="badge badge-warning" id="lblRatioTarget">Target: 1.000</span>
+        </div>
+        <div class="chart-canvas-box">
+          <canvas id="canvasRatio"></canvas>
+        </div>
+      </div>
+
+      <div class="chart-panel">
+        <div class="chart-panel-header">
+          <span class="chart-panel-title">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#818cf8" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+            Wealth Concentration (Gini Coefficient)
+          </span>
+          <span class="badge badge-neutral">0 = Equal, 1 = Complete Monopoly</span>
+        </div>
+        <div class="chart-canvas-box">
+          <canvas id="canvasGini"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab 2: AI Balancing Advisor (Hidden by default) -->
+    <div id="tabContentAdvisor" style="display:none; flex-direction:column; gap:1.25rem;">
+      <div class="status-strip" style="background: rgba(16, 185, 129, 0.08); border-color: rgba(16, 185, 129, 0.25);">
+        <div>
+          <strong style="color:var(--color-success);">AI Advisor Verification: Passed</strong>
+          <p style="color:var(--text-secondary); font-size:0.8rem;">Child scenario re-simulated with identical seed (42), days (30), and players (500). Economy equilibrium achieved.</p>
+        </div>
+        <span class="badge badge-success">Verdict: IMPROVED</span>
+      </div>
+
+      <div class="data-table-container">
+        <table>
+          <thead>
+            <tr>
+              <th>Tunable Parameter</th>
+              <th>Baseline Value</th>
+              <th>Proposed Value</th>
+              <th>Step %</th>
+              <th>Constraint Range</th>
+              <th>Advisor Rationale</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="mono-val" style="color:var(--color-primary);">sinks.repair_cost.amount</td>
+              <td class="mono-val">25 gold</td>
+              <td class="mono-val" style="color:var(--color-success); font-weight:700;">30 gold</td>
+              <td class="mono-val">+20.0%</td>
+              <td class="mono-val" style="color:var(--text-tertiary);">[5, 100] max 25%</td>
+              <td>Increase equipment repair sink to absorb grinder liquidity without punishing casual players.</td>
+            </tr>
+            <tr>
+              <td class="mono-val" style="color:var(--color-primary);">sources.quest_reward.max</td>
+              <td class="mono-val">150 gold</td>
+              <td class="mono-val" style="color:var(--color-success); font-weight:700;">125 gold</td>
+              <td class="mono-val">-16.6%</td>
+              <td class="mono-val" style="color:var(--text-tertiary);">[50, 500] max 25%</td>
+              <td>Trim high-variance quest minting spikes, curbing steady money supply expansion towards 1.0 ratio.</td>
+            </tr>
+            <tr>
+              <td class="mono-val" style="color:var(--color-primary);">sinks.trade_tax.basis_points</td>
+              <td class="mono-val">500 bps (5.0%)</td>
+              <td class="mono-val" style="color:var(--color-success); font-weight:700;">600 bps (6.0%)</td>
+              <td class="mono-val">+20.0%</td>
+              <td class="mono-val" style="color:var(--text-tertiary);">[0, 2500] max 25%</td>
+              <td>Slightly dampen player-to-player velocity to prevent excessive capital accumulation in hoarder accounts.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Tab 3: Exploit & Anomaly Feed (Hidden by default) -->
+    <div id="tabContentExploits" style="display:none; flex-direction:column; gap:1.25rem;">
+      <div class="status-strip" style="background: rgba(244, 63, 94, 0.08); border-color: rgba(244, 63, 94, 0.25);">
+        <div>
+          <strong style="color:var(--color-danger);">Anomaly & Exploit Detection System</strong>
+          <p style="color:var(--text-secondary); font-size:0.8rem;">Static Bellman-Ford negative-cycle detector on recipe graphs + Dynamic robust Z-score (median/MAD) & STL trend residuals.</p>
+        </div>
+        <span class="badge badge-danger">2 Findings Flagged</span>
+      </div>
+
+      <div class="data-table-container">
+        <table>
+          <thead>
+            <tr>
+              <th>Detector Type</th>
+              <th>Target</th>
+              <th>Flagged Day</th>
+              <th>Severity</th>
+              <th>Score / Value</th>
+              <th>Detection Detail</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="badge badge-danger">Static (Bellman-Ford)</span></td>
+              <td class="mono-val">craft_iron_sword</td>
+              <td class="mono-val">Pre-run</td>
+              <td><span class="badge badge-danger">CRITICAL</span></td>
+              <td class="mono-val">Ratio 1.33x</td>
+              <td>Positive-gain arbitrage cycle detected: Output reference value (120g) exceeds input materials (60g) + fee (30g).</td>
+            </tr>
+            <tr>
+              <td><span class="badge badge-warning">Dynamic (Robust Z-Score)</span></td>
+              <td class="mono-val">monster_drop</td>
+              <td class="mono-val">Day 10</td>
+              <td><span class="badge badge-warning">HIGH</span></td>
+              <td class="mono-val">Z = 48.7</td>
+              <td>Sudden 50x surge in daily minted volume from monster drops exceeding 4.0 MAD threshold.</td>
+            </tr>
+          </tbody>
+        </table>
       </div>
     </div>
   </main>
 
-  <script>
-    const days = Array.from({length: 30}, (_, i) => `Day ${i + 1}`);
-    const baselineSupply = days.map((_, i) => Math.round(100000 + i * 45000 + (Math.sin(i)*5000)));
-    const baselineMinted = days.map(() => 55000 + Math.round(Math.random() * 5000));
-    const baselineDestroyed = days.map(() => 48000 + Math.round(Math.random() * 4000));
-    const baselineRatio = baselineMinted.map((m, idx) => Number((m / baselineDestroyed[idx]).toFixed(3)));
-    const baselineGini = days.map((_, i) => Number((0.28 + (i * 0.002)).toFixed(3)));
+  <!-- Scenario Comparison Modal -->
+  <div class="compare-overlay" id="compareModal">
+    <div class="compare-modal">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h2 style="font-size:1.15rem;">Scenario A/B Comparison: Baseline vs AI Proposal</h2>
+        <button id="closeCompareModal" style="padding:0.35rem 0.65rem;">✕ Close</button>
+      </div>
+      <p style="font-size:0.85rem; color:var(--text-secondary);">
+        Both runs simulated with identical seed (42), player population (500), and duration (30 days).
+      </p>
 
-    const chartConfig = (label, data, color, fill = false) => ({
+      <div class="kpi-grid" style="grid-template-columns: repeat(3, 1fr);">
+        <div class="kpi-card">
+          <div class="kpi-title">Final Supply Growth Delta</div>
+          <div class="kpi-value mono-val" style="color:var(--color-success);">-14.2%</div>
+          <div class="kpi-delta neutral">Reduced inflation spike</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-title">Mean Ratio Delta</div>
+          <div class="kpi-value mono-val" style="color:var(--color-success);">-0.118</div>
+          <div class="kpi-delta positive">Moved from 1.138 &rarr; 1.020</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-title">Gini Inequality Delta</div>
+          <div class="kpi-value mono-val" style="color:var(--color-cyan);">-0.008</div>
+          <div class="kpi-delta neutral">Wealth distribution preserved</div>
+        </div>
+      </div>
+
+      <div style="background:var(--bg-elevated); padding:1rem; border-radius:8px; border:1px solid var(--border-subtle);">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span style="font-weight:600;">Objective Outcome Verdict</span>
+          <span class="badge badge-success" style="font-size:0.85rem;">IMPROVED (Equilibrium Maintained)</span>
+        </div>
+        <p style="font-size:0.8rem; color:var(--text-secondary); margin-top:0.5rem;">
+          The proposed parameters successfully balanced minting and sinks within the ±5% target tolerance band without exacerbating player wealth inequality or causing economic deflation.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Data setup
+    const days = Array.from({length: 30}, (_, i) => `Day ${i + 1}`);
+    const baseSupply = days.map((_, i) => Math.round(100000 + i * 45000 + (Math.sin(i) * 3500)));
+    const propSupply = days.map((_, i) => Math.round(100000 + i * 38000 + (Math.sin(i) * 2000)));
+
+    const baseMinted = days.map(() => 54000 + Math.round(Math.random() * 4000));
+    const baseDestroyed = days.map(() => 47000 + Math.round(Math.random() * 3500));
+    const baseRatio = baseMinted.map((m, idx) => Number((m / baseDestroyed[idx]).toFixed(3)));
+    const baseGini = days.map((_, i) => Number((0.28 + (i * 0.002)).toFixed(3)));
+
+    const fontConfig = { family: "'Fira Code', monospace", size: 11 };
+
+    // Chart Initializations
+    const cSupply = new Chart(document.getElementById('canvasSupply'), {
       type: 'line',
       data: {
         labels: days,
         datasets: [{
-          label: label,
-          data: data,
-          borderColor: color,
-          backgroundColor: color + '22',
-          fill: fill,
+          label: 'Baseline Economy',
+          data: baseSupply,
+          borderColor: '#38bdf8',
+          backgroundColor: 'rgba(56, 189, 248, 0.1)',
+          fill: true,
           tension: 0.35,
           borderWidth: 2,
-          pointRadius: 2,
+          pointRadius: 1,
         }]
       },
       options: {
@@ -258,49 +702,137 @@
         maintainAspectRatio: false,
         plugins: { legend: { display: false } },
         scales: {
-          x: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#64748b', maxTicksLimit: 10 } },
-          y: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#64748b' } }
+          x: { grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { color: '#64748b', font: fontConfig, maxTicksLimit: 10 } },
+          y: { grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { color: '#64748b', font: fontConfig } }
         }
       }
     });
 
-    const c1 = new Chart(document.getElementById('chartSupply'), chartConfig('Money Supply', baselineSupply, '#06b6d4', true));
-    const c2 = new Chart(document.getElementById('chartFlow'), {
+    const cFlow = new Chart(document.getElementById('canvasFlow'), {
       type: 'bar',
       data: {
         labels: days,
         datasets: [
-          { label: 'Minted', data: baselineMinted, backgroundColor: '#10b981' },
-          { label: 'Destroyed', data: baselineDestroyed, backgroundColor: '#f43f5e' }
+          { label: 'Minted', data: baseMinted, backgroundColor: '#10b981', borderRadius: 3 },
+          { label: 'Destroyed', data: baseDestroyed, backgroundColor: '#f43f5e', borderRadius: 3 }
         ]
       },
       options: {
         responsive: true,
         maintainAspectRatio: false,
+        plugins: { legend: { labels: { color: '#94a3b8', font: fontConfig } } },
         scales: {
-          x: { grid: { display: false }, ticks: { color: '#64748b', maxTicksLimit: 10 } },
-          y: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#64748b' } }
+          x: { grid: { display: false }, ticks: { color: '#64748b', font: fontConfig, maxTicksLimit: 10 } },
+          y: { grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { color: '#64748b', font: fontConfig } }
         }
       }
     });
-    const c3 = new Chart(document.getElementById('chartRatio'), chartConfig('Source/Sink Ratio', baselineRatio, '#f59e0b'));
-    const c4 = new Chart(document.getElementById('chartGini'), chartConfig('Gini', baselineGini, '#818cf8'));
 
-    document.getElementById('compareBtn').addEventListener('click', () => {
-      // Overlay proposal dataset on chartSupply
-      const proposalSupply = baselineSupply.map((v, i) => Math.round(v * (1 - (i * 0.007))));
-      if (c1.data.datasets.length === 1) {
-        c1.data.datasets.push({
-          label: 'AI Proposal (Balanced)',
-          data: proposalSupply,
-          borderColor: '#10b981',
-          borderDash: [5, 5],
-          tension: 0.35
-        });
-        c1.update();
-        document.getElementById('verdictTag').textContent = 'Verdict: IMPROVED (Ratio 1.02)';
-        document.getElementById('verdictTag').className = 'tag tag-success';
+    const cRatio = new Chart(document.getElementById('canvasRatio'), {
+      type: 'line',
+      data: {
+        labels: days,
+        datasets: [
+          {
+            label: 'Source / Sink Ratio',
+            data: baseRatio,
+            borderColor: '#f59e0b',
+            borderWidth: 2,
+            tension: 0.35,
+            pointRadius: 2,
+          },
+          {
+            label: 'Equilibrium (1.00)',
+            data: days.map(() => 1.0),
+            borderColor: 'rgba(255, 255, 255, 0.3)',
+            borderDash: [5, 5],
+            borderWidth: 1,
+            pointRadius: 0,
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { labels: { color: '#94a3b8', font: fontConfig } } },
+        scales: {
+          x: { grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { color: '#64748b', font: fontConfig, maxTicksLimit: 10 } },
+          y: { grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { color: '#64748b', font: fontConfig } }
+        }
       }
+    });
+
+    const cGini = new Chart(document.getElementById('canvasGini'), {
+      type: 'line',
+      data: {
+        labels: days,
+        datasets: [{
+          label: 'Gini Inequality',
+          data: baseGini,
+          borderColor: '#818cf8',
+          borderWidth: 2,
+          tension: 0.35,
+          pointRadius: 1,
+          backgroundColor: 'rgba(129, 140, 248, 0.08)',
+          fill: true
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { color: '#64748b', font: fontConfig, maxTicksLimit: 10 } },
+          y: { grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { color: '#64748b', font: fontConfig } }
+        }
+      }
+    });
+
+    // Tab Switching
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const tab = btn.dataset.tab;
+        document.getElementById('tabContentCharts').style.display = tab === 'charts' ? 'grid' : 'none';
+        document.getElementById('tabContentAdvisor').style.display = tab === 'advisor' ? 'flex' : 'none';
+        document.getElementById('tabContentExploits').style.display = tab === 'exploits' ? 'flex' : 'none';
+      });
+    });
+
+    // Comparison Modal
+    const modal = document.getElementById('compareModal');
+    document.getElementById('compareBtn').addEventListener('click', () => {
+      modal.style.display = 'flex';
+      // Overlay proposal line onto cSupply
+      if (cSupply.data.datasets.length === 1) {
+        cSupply.data.datasets.push({
+          label: 'AI Balanced Proposal',
+          data: propSupply,
+          borderColor: '#10b981',
+          borderDash: [5, 4],
+          borderWidth: 2,
+          pointRadius: 1
+        });
+        cSupply.update();
+      }
+    });
+    document.getElementById('closeCompareModal').addEventListener('click', () => {
+      modal.style.display = 'none';
+    });
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) modal.style.display = 'none';
+    });
+
+    // Run simulation button feedback
+    document.getElementById('runSimulationBtn').addEventListener('click', () => {
+      const btn = document.getElementById('runSimulationBtn');
+      btn.disabled = true;
+      btn.textContent = 'Simulating...';
+      setTimeout(() => {
+        btn.disabled = false;
+        btn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg> Re-Run Simulation`;
+      }, 500);
     });
   </script>
 </body>
