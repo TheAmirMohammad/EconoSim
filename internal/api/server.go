@@ -299,6 +299,8 @@ func (s *Server) handleScenarioSubroutes(w http.ResponseWriter, r *http.Request)
 		s.handleRunScenario(w, r, scID)
 	case "health":
 		s.handleScenarioHealth(w, r, scID)
+	case "monte-carlo":
+		s.handleScenarioMonteCarlo(w, r, scID)
 	case "detect":
 		s.handleScenarioDetect(w, r, scID)
 	case "advise":
@@ -413,6 +415,43 @@ func (s *Server) handleScenarioHealth(w http.ResponseWriter, r *http.Request, sc
 		Series:     metricsList,
 	}
 	writeJSON(w, http.StatusOK, resp)
+}
+
+func (s *Server) handleScenarioMonteCarlo(w http.ResponseWriter, r *http.Request, scID uuid.UUID) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	sc, err := s.repo.GetScenario(r.Context(), scID)
+	if err != nil {
+		http.Error(w, "scenario not found: "+err.Error(), http.StatusNotFound)
+		return
+	}
+
+	var mcCfg sim.MonteCarloConfig
+	if r.Body != nil {
+		_ = json.NewDecoder(r.Body).Decode(&mcCfg)
+	}
+	if mcCfg.Iterations <= 0 {
+		mcCfg.Iterations = 15
+	}
+	if mcCfg.Days <= 0 {
+		mcCfg.Days = 15
+	}
+	if mcCfg.Players <= 0 {
+		mcCfg.Players = 100
+	}
+	if mcCfg.BaseSeed == 0 {
+		mcCfg.BaseSeed = time.Now().UnixNano()
+	}
+
+	res, err := sim.RunMonteCarlo(r.Context(), sc.Config, s.archs, mcCfg)
+	if err != nil {
+		http.Error(w, "monte carlo failed: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
 }
 
 func (s *Server) handleCompare(w http.ResponseWriter, r *http.Request) {
