@@ -232,3 +232,11 @@ func (b *Book) DrainEntries() []Entry {
 	b.entries = make([]Entry, 0, 1024)
 	return res
 }
+
+// SeqCount returns the total number of entries recorded across the lifecycle of the book.
+func (b *Book) SeqCount() int64 {
+	b.mu.RLock()
+	defer b.mu.RUnlock()
+	return b.seqCounter
+}
+

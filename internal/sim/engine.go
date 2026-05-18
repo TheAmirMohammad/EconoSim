@@ -249,7 +249,7 @@ func (e *Engine) Run(ctx context.Context) (*Result, error) {
 		PlayerCount:       e.playerCnt,
 		LedgerHash:        ledgerHash,
 		DailyMetrics:      e.dailyMetrics,
-		TotalEntriesCount: len(e.book.Entries()),
+		TotalEntriesCount: int(e.book.SeqCount()),
 	}, nil
 }
 
