@@ -16,6 +16,7 @@ import (
 	"github.com/econosim/econosim/internal/metrics"
 	"github.com/econosim/econosim/internal/sim"
 	"github.com/econosim/econosim/web"
+	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
@@ -50,20 +51,19 @@ type Config struct {
 	AnalyticsServiceURL string
 }
 
-// Server provides the HTTP API for EconoSim.
+// Server provides the HTTP API for EconoSim powered by Gin.
 type Server struct {
-	cfg        Config
-	repo       sim.Repository
-	runner     *RunnerInterface
-	archs      *config.ArchetypeCollection
-	logger     *slog.Logger
+	cfg            Config
+	repo           sim.Repository
+	runner         RunnerInterface
+	archs          *config.ArchetypeCollection
+	logger         *slog.Logger
 	analyticsProxy *httputil.ReverseProxy
-	mux        *http.ServeMux
+	engine         *gin.Engine
 }
 
 // RunnerInterface defines run execution methods needed by API.
 type RunnerInterface interface {
-	// Synchronous execute helper for tests or direct invocations
 	ExecuteRunSync(ctx context.Context, runID uuid.UUID) (*sim.Result, error)
 }
 
@@ -95,18 +95,22 @@ func (d *defaultRunnerWrapper) ExecuteRunSync(ctx context.Context, runID uuid.UU
 	return res, nil
 }
 
-// NewServer initializes the HTTP API Server.
+// NewServer initializes the Gin-based HTTP API Server.
 func NewServer(cfg Config, repo sim.Repository, archs *config.ArchetypeCollection, logger *slog.Logger) *Server {
 	if logger == nil {
 		logger = slog.Default()
 	}
+
+	gin.SetMode(gin.ReleaseMode)
+	engine := gin.New()
+	engine.Use(gin.Recovery())
 
 	s := &Server{
 		cfg:    cfg,
 		repo:   repo,
 		archs:  archs,
 		logger: logger,
-		mux:    http.NewServeMux(),
+		engine: engine,
 	}
 
 	if cfg.AnalyticsServiceURL != "" {
@@ -115,95 +119,84 @@ func NewServer(cfg Config, repo sim.Repository, archs *config.ArchetypeCollectio
 		}
 	}
 
-	s.routes()
+	// Request tracking middleware
+	s.engine.Use(func(c *gin.Context) {
+		start := time.Now()
+		reqID := c.GetHeader("X-Request-Id")
+		if reqID == "" {
+			reqID = uuid.New().String()
+		}
+		c.Header("X-Request-Id", reqID)
+
+		c.Next()
+
+		duration := time.Since(start).Seconds()
+		status := fmt.Sprintf("%d", c.Writer.Status())
+		httpRequestsTotal.WithLabelValues(c.Request.Method, c.FullPath(), status).Inc()
+		httpRequestDuration.WithLabelValues(c.Request.Method, c.FullPath()).Observe(duration)
+	})
+
+	s.setupRoutes()
 	return s
 }
 
-func (s *Server) routes() {
-	s.mux.HandleFunc("/healthz", s.handleHealthz)
-	s.mux.Handle("/metrics", promhttp.Handler())
-	s.mux.HandleFunc("/ui", s.handleUI)
-	s.mux.HandleFunc("/ui/", s.handleUI)
-
-	s.mux.HandleFunc("/scenarios", s.handleScenarios)
-	s.mux.HandleFunc("/scenarios/compare", s.handleCompare)
-	s.mux.HandleFunc("/scenarios/", s.handleScenarioSubroutes)
-	s.mux.HandleFunc("/runs/", s.handleRuns)
-}
-
+// ServeHTTP delegates request handling to Gin engine (compatible with net/http).
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	start := time.Now()
-	reqID := r.Header.Get("X-Request-Id")
-	if reqID == "" {
-		reqID = uuid.New().String()
-	}
-	w.Header().Set("X-Request-Id", reqID)
-
-	rw := &responseWriterInterceptor{ResponseWriter: w, statusCode: http.StatusOK}
-	s.mux.ServeHTTP(rw, r)
-
-	duration := time.Since(start).Seconds()
-	httpRequestsTotal.WithLabelValues(r.Method, r.URL.Path, fmt.Sprintf("%d", rw.statusCode)).Inc()
-	httpRequestDuration.WithLabelValues(r.Method, r.URL.Path).Observe(duration)
-
-	s.logger.Info("http request",
-		"method", r.Method,
-		"path", r.URL.Path,
-		"status", rw.statusCode,
-		"duration_sec", duration,
-		"request_id", reqID,
-	)
+	s.engine.ServeHTTP(w, r)
 }
 
-type responseWriterInterceptor struct {
-	http.ResponseWriter
-	statusCode int
+// Engine returns the underlying Gin engine.
+func (s *Server) Engine() *gin.Engine {
+	return s.engine
 }
 
-func (w *responseWriterInterceptor) WriteHeader(code int) {
-	w.statusCode = code
-	w.ResponseWriter.WriteHeader(code)
+func (s *Server) setupRoutes() {
+	s.engine.GET("/healthz", s.handleHealthz)
+	s.engine.GET("/metrics", gin.WrapH(promhttp.Handler()))
+	s.engine.GET("/ui", s.handleUI)
+	s.engine.GET("/ui/*filepath", s.handleUI)
+
+	s.engine.GET("/scenarios", s.handleListScenarios)
+	s.engine.POST("/scenarios", s.handleCreateScenario)
+	s.engine.GET("/scenarios/compare", s.handleCompare)
+	s.engine.GET("/scenarios/:id", s.handleGetScenario)
+	s.engine.POST("/scenarios/:id/run", s.handleRunScenario)
+	s.engine.GET("/scenarios/:id/health", s.handleScenarioHealth)
+	s.engine.POST("/scenarios/:id/monte-carlo", s.handleScenarioMonteCarlo)
+	s.engine.GET("/scenarios/:id/detect", s.handleScenarioDetect)
+	s.engine.POST("/scenarios/:id/detect", s.handleScenarioDetect)
+	s.engine.GET("/scenarios/:id/advise", s.handleScenarioAdvise)
+	s.engine.POST("/scenarios/:id/advise", s.handleScenarioAdvise)
+
+	s.engine.GET("/runs/:id", s.handleGetRun)
 }
 
-func (s *Server) handleHealthz(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
+func (s *Server) handleHealthz(c *gin.Context) {
+	c.JSON(http.StatusOK, gin.H{"status": "ok"})
 }
 
-func (s *Server) handleUI(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleUI(c *gin.Context) {
 	data, err := web.DistFS.ReadFile("index.html")
 	if err != nil {
-		http.Error(w, "dashboard asset missing", http.StatusInternalServerError)
+		c.String(http.StatusInternalServerError, "dashboard asset missing")
 		return
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_, _ = w.Write(data)
+	c.Data(http.StatusOK, "text/html; charset=utf-8", data)
 }
 
-func (s *Server) handleScenarios(w http.ResponseWriter, r *http.Request) {
-	switch r.Method {
-	case http.MethodGet:
-		scenarios, err := s.repo.ListScenarios(r.Context())
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-		writeJSON(w, http.StatusOK, scenarios)
-	case http.MethodPost:
-		s.handleCreateScenario(w, r)
-	default:
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-	}
-}
-
-func (s *Server) handleCreateScenario(w http.ResponseWriter, r *http.Request) {
-	body, err := io.ReadAll(r.Body)
+func (s *Server) handleListScenarios(c *gin.Context) {
+	scenarios, err := s.repo.ListScenarios(c.Request.Context())
 	if err != nil {
-		http.Error(w, "reading body: "+err.Error(), http.StatusBadRequest)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, scenarios)
+}
+
+func (s *Server) handleCreateScenario(c *gin.Context) {
+	body, err := io.ReadAll(c.Request.Body)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "reading body: " + err.Error()})
 		return
 	}
 
@@ -213,27 +206,25 @@ func (s *Server) handleCreateScenario(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var econCfg *config.EconomyConfig
-	if strings.Contains(r.Header.Get("Content-Type"), "yaml") || strings.Contains(r.Header.Get("Content-Type"), "x-yaml") {
+	if strings.Contains(c.GetHeader("Content-Type"), "yaml") || strings.Contains(c.GetHeader("Content-Type"), "x-yaml") {
 		econCfg, err = config.ParseEconomyConfigYAML(body)
 		if err != nil {
-			http.Error(w, "invalid YAML economy config: "+err.Error(), http.StatusBadRequest)
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid YAML economy config: " + err.Error()})
 			return
 		}
 		req.Name = "Custom Scenario"
 	} else {
-		// Try JSON
 		if err := json.Unmarshal(body, &req); err == nil && len(req.Config) > 0 {
 			configBytes, _ := json.Marshal(req.Config)
 			econCfg, err = config.ParseEconomyConfigYAML(configBytes)
 			if err != nil {
-				http.Error(w, "validating economy config: "+err.Error(), http.StatusBadRequest)
+				c.JSON(http.StatusBadRequest, gin.H{"error": "validating economy config: " + err.Error()})
 				return
 			}
 		} else {
-			// Direct economy config JSON
 			econCfg, err = config.ParseEconomyConfigYAML(body)
 			if err != nil {
-				http.Error(w, "invalid JSON economy config: "+err.Error(), http.StatusBadRequest)
+				c.JSON(http.StatusBadRequest, gin.H{"error": "invalid JSON economy config: " + err.Error()})
 				return
 			}
 			req.Name = "Custom Scenario"
@@ -242,77 +233,47 @@ func (s *Server) handleCreateScenario(w http.ResponseWriter, r *http.Request) {
 
 	configHash, err := econCfg.ConfigHash()
 	if err != nil {
-		http.Error(w, "hashing config: "+err.Error(), http.StatusInternalServerError)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "hashing config: " + err.Error()})
 		return
 	}
 
-	scID := uuid.New()
 	scRecord := &sim.ScenarioRecord{
-		ID:         scID,
+		ID:         uuid.New(),
 		Name:       req.Name,
 		Config:     econCfg,
 		ConfigHash: configHash,
 		CreatedAt:  time.Now(),
 	}
 
-	if err := s.repo.SaveScenario(r.Context(), scRecord); err != nil {
-		http.Error(w, "saving scenario: "+err.Error(), http.StatusInternalServerError)
+	if err := s.repo.SaveScenario(c.Request.Context(), scRecord); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "saving scenario: " + err.Error()})
 		return
 	}
 
-	writeJSON(w, http.StatusCreated, scRecord)
+	c.JSON(http.StatusCreated, scRecord)
 }
 
-func (s *Server) handleScenarioSubroutes(w http.ResponseWriter, r *http.Request) {
-	path := strings.TrimPrefix(r.URL.Path, "/scenarios/")
-	parts := strings.Split(path, "/")
-
-	if len(parts) == 0 || parts[0] == "" {
-		http.NotFound(w, r)
-		return
-	}
-
-	scID, err := uuid.Parse(parts[0])
+func (s *Server) handleGetScenario(c *gin.Context) {
+	idStr := c.Param("id")
+	scID, err := uuid.Parse(idStr)
 	if err != nil {
-		http.Error(w, "invalid scenario uuid: "+parts[0], http.StatusBadRequest)
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid scenario uuid: " + idStr})
 		return
 	}
 
-	if len(parts) == 1 {
-		// GET /scenarios/{id}
-		if r.Method != http.MethodGet {
-			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-			return
-		}
-		sc, err := s.repo.GetScenario(r.Context(), scID)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusNotFound)
-			return
-		}
-		writeJSON(w, http.StatusOK, sc)
+	sc, err := s.repo.GetScenario(c.Request.Context(), scID)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 		return
 	}
-
-	sub := parts[1]
-	switch sub {
-	case "run":
-		s.handleRunScenario(w, r, scID)
-	case "health":
-		s.handleScenarioHealth(w, r, scID)
-	case "monte-carlo":
-		s.handleScenarioMonteCarlo(w, r, scID)
-	case "detect":
-		s.handleScenarioDetect(w, r, scID)
-	case "advise":
-		s.handleScenarioAdvise(w, r, scID)
-	default:
-		http.NotFound(w, r)
-	}
+	c.JSON(http.StatusOK, sc)
 }
 
-func (s *Server) handleRunScenario(w http.ResponseWriter, r *http.Request, scID uuid.UUID) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+func (s *Server) handleRunScenario(c *gin.Context) {
+	idStr := c.Param("id")
+	scID, err := uuid.Parse(idStr)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid scenario uuid: " + idStr})
 		return
 	}
 
@@ -322,10 +283,7 @@ func (s *Server) handleRunScenario(w http.ResponseWriter, r *http.Request, scID 
 		Players int   `json:"players"`
 		Sync    bool  `json:"sync,omitempty"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "invalid JSON payload: "+err.Error(), http.StatusBadRequest)
-		return
-	}
+	_ = c.ShouldBindJSON(&req)
 	if req.Days <= 0 {
 		req.Days = 30
 	}
@@ -346,66 +304,66 @@ func (s *Server) handleRunScenario(w http.ResponseWriter, r *http.Request, scID 
 		Status:     "queued",
 	}
 
-	if err := s.repo.CreateRun(r.Context(), record); err != nil {
-		http.Error(w, "creating run record: "+err.Error(), http.StatusInternalServerError)
+	if err := s.repo.CreateRun(c.Request.Context(), record); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "creating run record: " + err.Error()})
 		return
 	}
 
-	// If sync requested or default runner wrapper
 	wrapper := &defaultRunnerWrapper{repo: s.repo, archs: s.archs}
 	go func() {
 		_, _ = wrapper.ExecuteRunSync(context.Background(), runID)
 	}()
 
-	writeJSON(w, http.StatusAccepted, map[string]interface{}{
+	c.JSON(http.StatusAccepted, gin.H{
 		"run_id": runID,
 		"status": "queued",
 	})
 }
 
-func (s *Server) handleRuns(w http.ResponseWriter, r *http.Request) {
-	runIDStr := strings.TrimPrefix(r.URL.Path, "/runs/")
-	runID, err := uuid.Parse(runIDStr)
+func (s *Server) handleGetRun(c *gin.Context) {
+	idStr := c.Param("id")
+	runID, err := uuid.Parse(idStr)
 	if err != nil {
-		http.Error(w, "invalid run uuid", http.StatusBadRequest)
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid run uuid"})
 		return
 	}
 
-	runRecord, err := s.repo.GetRun(r.Context(), runID)
+	runRecord, err := s.repo.GetRun(c.Request.Context(), runID)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusNotFound)
+		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 		return
 	}
-	writeJSON(w, http.StatusOK, runRecord)
+	c.JSON(http.StatusOK, runRecord)
 }
 
-func (s *Server) handleScenarioHealth(w http.ResponseWriter, r *http.Request, scID uuid.UUID) {
-	if r.Method != http.MethodGet {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+func (s *Server) handleScenarioHealth(c *gin.Context) {
+	idStr := c.Param("id")
+	scID, err := uuid.Parse(idStr)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid scenario uuid"})
 		return
 	}
 
-	runIDStr := r.URL.Query().Get("run_id")
+	runIDStr := c.Query("run_id")
 	var targetRunID uuid.UUID
 	if runIDStr != "" {
-		var err error
 		targetRunID, err = uuid.Parse(runIDStr)
 		if err != nil {
-			http.Error(w, "invalid run_id query param", http.StatusBadRequest)
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid run_id query param"})
 			return
 		}
 	} else {
-		runs, err := s.repo.ListRunsByScenario(r.Context(), scID)
+		runs, err := s.repo.ListRunsByScenario(c.Request.Context(), scID)
 		if err != nil || len(runs) == 0 {
-			http.Error(w, "no runs found for scenario", http.StatusNotFound)
+			c.JSON(http.StatusNotFound, gin.H{"error": "no runs found for scenario"})
 			return
 		}
 		targetRunID = runs[len(runs)-1].ID
 	}
 
-	metricsList, err := s.repo.GetDailyMetrics(r.Context(), targetRunID)
+	metricsList, err := s.repo.GetDailyMetrics(c.Request.Context(), targetRunID)
 	if err != nil {
-		http.Error(w, "metrics not found: "+err.Error(), http.StatusNotFound)
+		c.JSON(http.StatusNotFound, gin.H{"error": "metrics not found: " + err.Error()})
 		return
 	}
 
@@ -414,25 +372,25 @@ func (s *Server) handleScenarioHealth(w http.ResponseWriter, r *http.Request, sc
 		RunID:      targetRunID,
 		Series:     metricsList,
 	}
-	writeJSON(w, http.StatusOK, resp)
+	c.JSON(http.StatusOK, resp)
 }
 
-func (s *Server) handleScenarioMonteCarlo(w http.ResponseWriter, r *http.Request, scID uuid.UUID) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+func (s *Server) handleScenarioMonteCarlo(c *gin.Context) {
+	idStr := c.Param("id")
+	scID, err := uuid.Parse(idStr)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid scenario uuid"})
 		return
 	}
 
-	sc, err := s.repo.GetScenario(r.Context(), scID)
+	sc, err := s.repo.GetScenario(c.Request.Context(), scID)
 	if err != nil {
-		http.Error(w, "scenario not found: "+err.Error(), http.StatusNotFound)
+		c.JSON(http.StatusNotFound, gin.H{"error": "scenario not found: " + err.Error()})
 		return
 	}
 
 	var mcCfg sim.MonteCarloConfig
-	if r.Body != nil {
-		_ = json.NewDecoder(r.Body).Decode(&mcCfg)
-	}
+	_ = c.ShouldBindJSON(&mcCfg)
 	if mcCfg.Iterations <= 0 {
 		mcCfg.Iterations = 15
 	}
@@ -446,63 +404,63 @@ func (s *Server) handleScenarioMonteCarlo(w http.ResponseWriter, r *http.Request
 		mcCfg.BaseSeed = time.Now().UnixNano()
 	}
 
-	res, err := sim.RunMonteCarlo(r.Context(), sc.Config, s.archs, mcCfg)
+	res, err := sim.RunMonteCarlo(c.Request.Context(), sc.Config, s.archs, mcCfg)
 	if err != nil {
-		http.Error(w, "monte carlo failed: "+err.Error(), http.StatusInternalServerError)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "monte carlo failed: " + err.Error()})
 		return
 	}
-	writeJSON(w, http.StatusOK, res)
+	c.JSON(http.StatusOK, res)
 }
 
-func (s *Server) handleCompare(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-
-	baseStr := r.URL.Query().Get("baseline")
-	propStr := r.URL.Query().Get("proposal")
+func (s *Server) handleCompare(c *gin.Context) {
+	baseStr := c.Query("baseline")
+	propStr := c.Query("proposal")
 	baseID, err1 := uuid.Parse(baseStr)
 	propID, err2 := uuid.Parse(propStr)
 	if err1 != nil || err2 != nil {
-		http.Error(w, "both baseline and proposal valid UUIDs are required", http.StatusBadRequest)
+		c.JSON(http.StatusBadRequest, gin.H{"error": "both baseline and proposal valid UUIDs are required"})
 		return
 	}
 
-	baseMetrics, err := s.repo.GetDailyMetrics(r.Context(), baseID)
+	baseMetrics, err := s.repo.GetDailyMetrics(c.Request.Context(), baseID)
 	if err != nil {
-		http.Error(w, "failed to get baseline metrics: "+err.Error(), http.StatusNotFound)
+		c.JSON(http.StatusNotFound, gin.H{"error": "failed to get baseline metrics: " + err.Error()})
 		return
 	}
-	propMetrics, err := s.repo.GetDailyMetrics(r.Context(), propID)
+	propMetrics, err := s.repo.GetDailyMetrics(c.Request.Context(), propID)
 	if err != nil {
-		http.Error(w, "failed to get proposal metrics: "+err.Error(), http.StatusNotFound)
+		c.JSON(http.StatusNotFound, gin.H{"error": "failed to get proposal metrics: " + err.Error()})
 		return
 	}
 
 	cmp, err := metrics.CompareRuns(baseID, propID, baseMetrics, propMetrics)
 	if err != nil {
-		http.Error(w, "comparison error: "+err.Error(), http.StatusBadRequest)
+		c.JSON(http.StatusBadRequest, gin.H{"error": "comparison error: " + err.Error()})
 		return
 	}
-	writeJSON(w, http.StatusOK, cmp)
+	c.JSON(http.StatusOK, cmp)
 }
 
-func (s *Server) handleScenarioDetect(w http.ResponseWriter, r *http.Request, scID uuid.UUID) {
+func (s *Server) handleScenarioDetect(c *gin.Context) {
 	if s.analyticsProxy != nil {
-		s.analyticsProxy.ServeHTTP(w, r)
+		s.analyticsProxy.ServeHTTP(c.Writer, c.Request)
 		return
 	}
 
-	// Built-in fallback static detector
-	sc, err := s.repo.GetScenario(r.Context(), scID)
+	idStr := c.Param("id")
+	scID, err := uuid.Parse(idStr)
 	if err != nil {
-		http.Error(w, "scenario not found", http.StatusNotFound)
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid scenario uuid"})
+		return
+	}
+
+	sc, err := s.repo.GetScenario(c.Request.Context(), scID)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "scenario not found"})
 		return
 	}
 
 	var staticFindings []map[string]interface{}
-	// Check recipe arbitrage
 	for rName, rCfg := range sc.Config.Recipes {
 		var inVal int64
 		for item, qty := range rCfg.Inputs.Items {
@@ -533,27 +491,32 @@ func (s *Server) handleScenarioDetect(w http.ResponseWriter, r *http.Request, sc
 		}
 	}
 
-	writeJSON(w, http.StatusOK, map[string]interface{}{
+	c.JSON(http.StatusOK, gin.H{
 		"scenario_id":      scID,
 		"static_findings":  staticFindings,
 		"dynamic_findings": []interface{}{},
 	})
 }
 
-func (s *Server) handleScenarioAdvise(w http.ResponseWriter, r *http.Request, scID uuid.UUID) {
+func (s *Server) handleScenarioAdvise(c *gin.Context) {
 	if s.analyticsProxy != nil {
-		s.analyticsProxy.ServeHTTP(w, r)
+		s.analyticsProxy.ServeHTTP(c.Writer, c.Request)
 		return
 	}
 
-	// Built-in rule-based deterministic advisor stub
-	_, err := s.repo.GetScenario(r.Context(), scID)
+	idStr := c.Param("id")
+	scID, err := uuid.Parse(idStr)
 	if err != nil {
-		http.Error(w, "scenario not found", http.StatusNotFound)
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid scenario uuid"})
 		return
 	}
 
-	// Propose 20% increase to repair cost or 15% drop in quest reward to balance economy
+	_, err = s.repo.GetScenario(c.Request.Context(), scID)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "scenario not found"})
+		return
+	}
+
 	changes := []map[string]interface{}{
 		{
 			"param":     "sinks.repair_cost.amount",
@@ -567,18 +530,12 @@ func (s *Server) handleScenarioAdvise(w http.ResponseWriter, r *http.Request, sc
 		},
 	}
 
-	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"proposal": map[string]interface{}{
+	c.JSON(http.StatusOK, gin.H{
+		"proposal": gin.H{
 			"changes":         changes,
 			"expected_effect": "Stabilize source/sink ratio within [0.95, 1.05]",
 			"confidence":      0.92,
 		},
 		"status": "advisor_ready",
 	})
-}
-
-func writeJSON(w http.ResponseWriter, status int, data interface{}) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(data)
 }
