@@ -14,7 +14,7 @@ flowchart TB
         ExtAPI["REST / OpenAPI Client\n(api/openapi.yaml)"]
     end
 
-    subgraph GoEngine ["Go 1.25 Engine & Gateway (:8080)"]
+    subgraph GoEngine ["Go 1.26 Engine & Gateway (:8080)"]
         Router["HTTP Router & Middleware\n(Slog, Prometheus, RequestID)"]
         SimEngine["Deterministic Event-Driven Engine\n(Sorted Order, Per-Player PCG Streams)"]
         AMM["Automated Market Maker\n(Constant-Product x * y = k)"]
@@ -68,7 +68,7 @@ flowchart TB
 ## Quickstart
 
 ### Prerequisites
-- Go 1.25+
+- Go 1.26+
 - Python 3.12+ (or Docker)
 - Docker & Docker Compose (optional for full stack)
 
